@@ -1,0 +1,41 @@
+# Changelog — FreeTube DL
+
+Formato: `versionName (versionCode)` — fecha. Esquema **semver pre-1.0** (`0.MINOR.PATCH`):
+PATCH = arreglo/retoque menor · MINOR = cambio sustancial o función nueva · MAJOR → 1.0.0 cuando sea estable.
+
+## 0.8.1 (11) — 2026-12-16
+- Fix 403 al descargar: NewPipeExtractor subido a **v0.27.1** (v0.26.5 usaba los clientes
+  ANDROID/IOS de YouTube, que ahora exigen PoToken → 403). Mantener siempre ≥ 0.27.1.
+- Versionado ordenado + versión visible en la barra superior.
+
+## 0.8.0 (10) — 2026-12-16  ·  sustancial
+- **Nuevo motor: NewPipeExtractor** (opción C). Extracción nativa en Java, instantánea,
+  todas las resoluciones. yt-dlp queda solo de reserva (sitios no soportados / conversión).
+- Descarga directa por HTTP; merge de vídeo-solo → MP4 con Media3 Transformer (sin ffmpeg,
+  AVC+AAC sin transcodear). Modelo neutral (MediaInfo/MediaFormat) y facade Extractor.
+
+## 0.7.1 (9) — 2026-12-16
+- Fix 403 en yt-dlp forzando clientes `web_safari`/`android_vr` (parche previo a NewPipe).
+
+## 0.7.0 (8) — 2026-12-16  ·  sustancial
+- Reproductor propio (Media3), miniaturas en la pestaña Descargas y menú ⋮
+  (Enviar / Convertir / Borrar) por archivo.
+
+## 0.6.0 (7)  ·  sustancial
+- Pestaña **Descargas**: ver/reproducir lo descargado y convertir de formato.
+
+## 0.5.0 (6)  ·  sustancial
+- Velocidad: actualización inteligente de yt-dlp (≤ 1 vez/día, solo si hay versión nueva),
+  reutilizar la extracción al descargar, y preferir progresivo (sin merge).
+
+## 0.4.0 (5)
+- Icono de ajustes junto a "Vídeo"/"Audio" con paneles avanzados (resolución/formato).
+
+## 0.3.0 (4)
+- UX: miniatura del vídeo, tamaño por formato y 3 opciones rápidas de vídeo + 3 de audio.
+
+## 0.2.0 (3)
+- Scoped storage: descarga a almacenamiento propio y publica en la Galería (MediaStore).
+
+## 0.1.0 (1) — primer build
+- App base (Kotlin + Compose) con motor yt-dlp: pegar enlace, buscar formatos y descargar.

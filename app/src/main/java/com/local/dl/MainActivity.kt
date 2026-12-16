@@ -1,0 +1,86 @@
+package com.local.dl
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.local.dl.ui.DownloadsScreen
+import com.local.dl.ui.HomeScreen
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val shared = extractSharedUrl(intent)
+        setContent { AppRoot(shared) }
+    }
+
+    private fun extractSharedUrl(intent: Intent?): String? {
+        if (intent == null) return null
+        return when (intent.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW -> intent.dataString
+            else -> null
+        }?.trim()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppRoot(sharedUrl: String?) {
+    val ctx = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val colors = if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+    MaterialTheme(colorScheme = colors) {
+        var tab by remember { mutableIntStateOf(0) }
+        Scaffold(
+            topBar = {
+                TopAppBar(title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (tab == 0) "FreeTube DL" else "Mis descargas")
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                })
+            },
+            bottomBar = {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = tab == 0, onClick = { tab = 0 },
+                        icon = { Icon(Icons.Default.Download, null) },
+                        label = { Text("Descargar") }
+                    )
+                    NavigationBarItem(
+                        selected = tab == 1, onClick = { tab = 1 },
+                        icon = { Icon(Icons.Default.VideoLibrary, null) },
+                        label = { Text("Descargas") }
+                    )
+                }
+            }
+        ) { pad ->
+            when (tab) {
+                0 -> HomeScreen(Modifier.padding(pad), sharedUrl ?: "")
+                else -> DownloadsScreen(Modifier.padding(pad))
+            }
+        }
+    }
+}

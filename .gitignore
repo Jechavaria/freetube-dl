@@ -1,0 +1,20 @@
+# Build
+/build/
+app/build/
+.gradle/
+.kotlin/
+
+# Android Studio / IDE
+.idea/
+*.iml
+local.properties
+
+# Firmas / secretos (nunca subir)
+*.keystore
+*.jks
+keystore.properties
+*.apk
+*.aab
+
+# SO
+.DS_Store
