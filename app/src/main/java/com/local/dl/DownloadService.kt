@@ -20,29 +20,29 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Servicio en primer plano que descarga en cola (una tarea tras otra), con
- * notificación de progreso en vivo (visible con la pantalla bloqueada).
+ * Servicio en primer plano que descarga en cola, hasta 2 a la vez, con una
+ * notificación de progreso por descarga (visible con la pantalla bloqueada).
  * Re-extrae cada enlace en el momento → URLs frescas (evita 403 por caducidad).
  */
 class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val mutex = Mutex()            // serializa las descargas
-    private val active = AtomicInteger(0)  // tareas en curso + en cola
-    @Volatile private var doneCount = 0
+    private val sem = Semaphore(2)         // hasta 2 descargas simultáneas
+    private val active = AtomicInteger(0)  // tareas en curso + en espera
+    private val seq = AtomicInteger(1)     // ids de notificación por tarea (1 = resumen)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        startForegroundCompat(buildProgress("Preparando…", "FreeTube DL", 0, true))
+        startForegroundCompat(buildSummary())
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -54,24 +54,26 @@ class DownloadService : Service() {
         val audio = intent.getBooleanExtra(EX_AUDIO, false)
         val height = intent.getIntExtra(EX_HEIGHT, 0)
         val abr = intent.getIntExtra(EX_ABR, 0)
+        val notifId = seq.incrementAndGet()
         active.incrementAndGet()
+        updateSummary()
         scope.launch {
             try {
-                mutex.withLock { process(url, audio, height, abr) }
+                sem.withPermit { process(url, audio, height, abr, notifId) }
             } catch (e: Exception) {
-                notifyDone("Error", e.message?.take(140) ?: "falló la descarga", false)
+                notifyDone(notifId, "Error", e.message?.take(140) ?: "falló la descarga", false)
             } finally {
                 if (active.decrementAndGet() == 0) {
                     ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                     stopSelf()
-                }
+                } else updateSummary()
             }
         }
         return START_NOT_STICKY
     }
 
-    private suspend fun process(url: String, audio: Boolean, height: Int, abr: Int) {
-        updateFg(buildProgress("Resolviendo…", "FreeTube DL", 0, true))
+    private suspend fun process(url: String, audio: Boolean, height: Int, abr: Int, notifId: Int) {
+        notify(notifId, buildProgress("Resolviendo…", "FreeTube DL", 0, true))
         val info = Extractor.getInfo(this, url)
         val title = info.title ?: "descarga"
         val fmt = (if (audio) pickAudio(info, abr) else pickVideo(info, height))
@@ -79,19 +81,15 @@ class DownloadService : Service() {
         val merging = fmt.isVideo && !fmt.hasAudio
 
         val dir = File(getExternalFilesDir(null), "dl").apply { mkdirs() }
-        val remaining = active.get() - 1
         val file = Extractor.download(this, info, fmt, dir, null, UUID.randomUUID().toString()) { p ->
             val pct = (p * 100).toInt().coerceIn(0, 100)
-            val text = when {
-                merging && p >= 0.9f -> "Procesando…"
-                else -> "Descargando $pct%" + if (remaining > 0) " · $remaining en cola" else ""
-            }
-            updateFg(buildProgress(text, title, pct, merging && p >= 0.9f))
+            val processing = merging && p >= 0.9f
+            notify(notifId, buildProgress(if (processing) "Procesando…" else "Descargando $pct%",
+                title, pct, processing))
         }
         MediaStoreUtil.publish(this, file)
         DownloadLog.save(this, file.name, url)
-        doneCount++
-        notifyDone(title, "✅ Guardado: ${file.name}", true)
+        notifyDone(notifId, title, "✅ Guardado: ${file.name}", true)
     }
 
     /* ----- selección de formato desde la extracción fresca ----- */
@@ -126,6 +124,25 @@ class DownloadService : Service() {
         )
     }
 
+    private fun buildSummary(): Notification {
+        val n = active.get()
+        val text = when {
+            n <= 0 -> "Preparando…"
+            n == 1 -> "1 descarga en curso"
+            else -> "$n descargas en curso"
+        }
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("FreeTube DL")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openAppIntent())
+            .build()
+    }
+
+    private fun updateSummary() = notify(FG_ID, buildSummary())
+
     private fun buildProgress(text: String, title: String, pct: Int, indeterminate: Boolean): Notification =
         NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -145,12 +162,12 @@ class DownloadService : Service() {
         )
     }
 
-    private fun updateFg(n: Notification) {
+    private fun notify(id: Int, n: Notification) {
         if (NotificationManagerCompat.from(this).areNotificationsEnabled())
-            NotificationManagerCompat.from(this).notify(FG_ID, n)
+            NotificationManagerCompat.from(this).notify(id, n)
     }
 
-    private fun notifyDone(title: String, text: String, ok: Boolean) {
+    private fun notifyDone(id: Int, title: String, text: String, ok: Boolean) {
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(if (ok) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
             .setContentTitle(title)
@@ -158,8 +175,7 @@ class DownloadService : Service() {
             .setAutoCancel(true)
             .setContentIntent(openAppIntent())
             .build()
-        if (NotificationManagerCompat.from(this).areNotificationsEnabled())
-            NotificationManagerCompat.from(this).notify(DONE_BASE + doneCount, n)
+        notify(id, n)
     }
 
     override fun onDestroy() {
@@ -170,7 +186,6 @@ class DownloadService : Service() {
     companion object {
         const val CHANNEL = "downloads"
         private const val FG_ID = 1
-        private const val DONE_BASE = 1000
         private const val EX_URL = "url"
         private const val EX_AUDIO = "audio"
         private const val EX_HEIGHT = "height"

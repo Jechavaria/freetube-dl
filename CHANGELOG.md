@@ -3,6 +3,13 @@
 Formato: `versionName (versionCode)` — fecha. Esquema **semver pre-1.0** (`0.MINOR.PATCH`):
 PATCH = arreglo/retoque menor · MINOR = cambio sustancial o función nueva · MAJOR → 1.0.0 cuando sea estable.
 
+## 0.13.0 (16) — 2026-12-17  ·  función nueva
+- **APK mucho más ligero**: solo librerías arm64 (el teléfono) → de ~250 MB a ~90 MB.
+- **Hasta 2 descargas a la vez**, cada una con su propia notificación de progreso,
+  más un resumen "N descargas en curso".
+- **Visor de fotos a pantalla completa** en Estados (con zoom de pellizco) y botones
+  Guardar/Compartir; los vídeos siguen abriéndose en el reproductor propio.
+
 ## 0.12.0 (15) — 2026-12-17  ·  función nueva
 - **Estados de WhatsApp**: nueva pestaña para ver, **guardar** y **compartir** los estados
   (fotos y vídeos) de tus contactos, y reproducir los vídeos en el reproductor propio.
