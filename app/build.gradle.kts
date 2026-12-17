@@ -19,8 +19,8 @@ android {
         //   MINOR (+0.1.0): cambio sustancial o función nueva (p.ej. motor NewPipe).
         //   MAJOR -> 1.0.0: cuando sea estable y completa.
         // versionCode: entero monótono, SIEMPRE +1 en cada build que se publique.
-        versionCode = 16
-        versionName = "0.13.0"
+        versionCode = 17
+        versionName = "0.14.0"
 
         // El teléfono es arm64; dejamos solo esos .so (python/ffmpeg/aria2c pesan mucho
         // por ABI). Baja el APK de ~250MB a ~90MB.

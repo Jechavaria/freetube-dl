@@ -16,6 +16,9 @@ import com.local.dl.engine.Extractor
 import com.local.dl.engine.MediaFormat
 import com.local.dl.engine.MediaInfo
 import com.local.dl.engine.MediaStoreUtil
+import com.local.dl.engine.NewPipeEngine
+import com.local.dl.engine.NpDownloader
+import com.local.dl.engine.YtdlpEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,19 +50,28 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val url = intent?.getStringExtra(EX_URL)
-        if (url.isNullOrBlank()) {
+        val imageUrl = intent?.getStringExtra(EX_IMAGE_URL)
+        if (url.isNullOrBlank() && imageUrl.isNullOrBlank()) {
             if (active.get() == 0) stopSelf(startId)
             return START_NOT_STICKY
         }
-        val audio = intent.getBooleanExtra(EX_AUDIO, false)
+        val audio = intent!!.getBooleanExtra(EX_AUDIO, false)
         val height = intent.getIntExtra(EX_HEIGHT, 0)
         val abr = intent.getIntExtra(EX_ABR, 0)
+        val plItem = intent.getIntExtra(EX_PLITEM, 0)
+        val name = intent.getStringExtra(EX_NAME)
         val notifId = seq.incrementAndGet()
         active.incrementAndGet()
         updateSummary()
         scope.launch {
             try {
-                sem.withPermit { process(url, audio, height, abr, notifId) }
+                sem.withPermit {
+                    when {
+                        imageUrl != null -> processImage(imageUrl, name ?: "imagen.jpg", notifId)
+                        plItem > 0 -> processPlaylistVideo(url!!, plItem, height, notifId)
+                        else -> process(url!!, audio, height, abr, notifId)
+                    }
+                }
             } catch (e: Exception) {
                 notifyDone(notifId, "Error", e.message?.take(140) ?: "falló la descarga", false)
             } finally {
@@ -70,6 +82,32 @@ class DownloadService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    private fun processImage(imageUrl: String, name: String, notifId: Int) {
+        notify(notifId, buildProgress("Descargando foto…", name, 0, true))
+        val req = okhttp3.Request.Builder().url(imageUrl)
+            .header("User-Agent", NpDownloader.USER_AGENT).build()
+        NewPipeEngine.http.newCall(req).execute().use { resp ->
+            val body = resp.body ?: throw java.io.IOException("respuesta vacía")
+            MediaStoreUtil.saveStatus(this, name, false, body.byteStream())
+        }
+        notifyDone(notifId, name, "✅ Foto guardada", true)
+    }
+
+    private fun processPlaylistVideo(url: String, item: Int, height: Int, notifId: Int) {
+        notify(notifId, buildProgress("Descargando…", "FreeTube DL", 0, true))
+        val dir = File(getExternalFilesDir(null), "dl").apply { mkdirs() }
+        YtdlpEngine.downloadPlaylistItem(this, url, item, height, dir, UUID.randomUUID().toString()) { p, _, _ ->
+            val pct = p.toInt().coerceIn(0, 100)
+            notify(notifId, buildProgress("Descargando $pct%", "FreeTube DL", pct, pct <= 0))
+        }
+        val file = dir.listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".tmp") }
+            ?.maxByOrNull { it.lastModified() } ?: throw java.io.IOException("no se encontró el archivo")
+        MediaStoreUtil.publish(this, file)
+        DownloadLog.save(this, file.name, url)
+        notifyDone(notifId, file.name, "✅ Guardado: ${file.name}", true)
     }
 
     private suspend fun process(url: String, audio: Boolean, height: Int, abr: Int, notifId: Int) {
@@ -190,6 +228,9 @@ class DownloadService : Service() {
         private const val EX_AUDIO = "audio"
         private const val EX_HEIGHT = "height"
         private const val EX_ABR = "abr"
+        private const val EX_PLITEM = "plitem"
+        private const val EX_IMAGE_URL = "imageUrl"
+        private const val EX_NAME = "name"
 
         fun enqueue(context: Context, url: String, audio: Boolean, height: Int, abr: Int) {
             val i = Intent(context, DownloadService::class.java)
@@ -197,6 +238,23 @@ class DownloadService : Service() {
                 .putExtra(EX_AUDIO, audio)
                 .putExtra(EX_HEIGHT, height)
                 .putExtra(EX_ABR, abr)
+            ContextCompat.startForegroundService(context, i)
+        }
+
+        /** Imagen suelta (foto de carrusel) por enlace directo. */
+        fun enqueueImage(context: Context, imageUrl: String, name: String) {
+            val i = Intent(context, DownloadService::class.java)
+                .putExtra(EX_IMAGE_URL, imageUrl)
+                .putExtra(EX_NAME, name)
+            ContextCompat.startForegroundService(context, i)
+        }
+
+        /** Vídeo concreto de un carrusel, por índice (1-based). */
+        fun enqueuePlaylistVideo(context: Context, url: String, item: Int, height: Int) {
+            val i = Intent(context, DownloadService::class.java)
+                .putExtra(EX_URL, url)
+                .putExtra(EX_PLITEM, item)
+                .putExtra(EX_HEIGHT, height)
             ContextCompat.startForegroundService(context, i)
         }
     }

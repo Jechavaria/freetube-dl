@@ -160,7 +160,8 @@ private fun ImageViewer(
                     .transformable(transform)
             )
             Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .navigationBarsPadding().padding(16.dp),
                 horizontalArrangement = Arrangement.Center
             ) {
                 FilledTonalButton(onClick = onShare) {

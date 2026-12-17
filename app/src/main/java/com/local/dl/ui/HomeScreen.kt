@@ -1,7 +1,10 @@
 package com.local.dl.ui
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -26,6 +30,7 @@ import com.local.dl.engine.MediaFormat
 @Composable
 fun HomeScreen(modifier: Modifier = Modifier, initialUrl: String = "") {
     val vm: HomeViewModel = viewModel()
+    val ctx = LocalContext.current
 
     // Enlace compartido desde otra app: lo cargo y busco formatos automáticamente.
     LaunchedEffect(initialUrl) {
@@ -83,6 +88,14 @@ fun HomeScreen(modifier: Modifier = Modifier, initialUrl: String = "") {
                 }
                 Text(vi.title ?: "(sin título)", style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            }
+
+            if (vi.items != null) {
+                CarouselPicker(vi, Modifier.weight(1f).verticalScroll(rememberScrollState())) { sel ->
+                    enqueueCarousel(ctx, vi, sel)
+                    Toast.makeText(ctx, "Descargando ${sel.size} elemento(s)…", Toast.LENGTH_SHORT).show()
+                }
+                return@let
             }
 
             val formats = vi.formats.filter { !it.isStoryboard }

@@ -24,6 +24,15 @@ data class MediaFormat(
     val isStoryboard get() = ext.equals("mhtml", true) || (vcodec.none() && acodec.none())
 }
 
+/** Un elemento de un carrusel (p.ej. post de Instagram con varias fotos/vídeos). */
+data class CarouselItem(
+    val index: Int,            // 1-based, para yt-dlp --playlist-items
+    val thumbnail: String?,
+    val isImage: Boolean,
+    val imageUrl: String? = null, // enlace directo si es imagen
+    val height: Int = 0,          // mejor altura si es vídeo
+)
+
 data class MediaInfo(
     val title: String?,
     val thumbnail: String?,
@@ -33,4 +42,5 @@ data class MediaInfo(
     val native: Boolean = false,       // true = NewPipe (enlaces directos)
     val mergeAudioUrl: String? = null, // mejor audio para muxear con vídeo-solo
     val mergeAudioExt: String? = null,
+    val items: List<CarouselItem>? = null, // != null => carrusel/galería
 )

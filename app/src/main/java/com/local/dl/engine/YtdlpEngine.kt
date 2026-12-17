@@ -133,25 +133,106 @@ object YtdlpEngine {
         }
     }
 
-    /** Extrae con yt-dlp y lo traduce al modelo neutral (motor de reserva). */
+    /**
+     * Motor de reserva (IG/TikTok/FB…). Parsea el JSON de yt-dlp a mano para
+     * soportar carruseles (posts con varias fotos/vídeos) y posts de solo fotos.
+     * No usa --no-playlist (queremos las entradas) y añade reintentos (Errno 103).
+     */
     fun getInfoNeutral(context: Context, url: String): MediaInfo {
-        val vi = getInfo(context, url)
-        val fmts = vi.formats.orEmpty().map { f ->
-            MediaFormat(
-                formatId = f.formatId ?: "",
-                ext = f.ext ?: "",
-                height = f.height, width = f.width, fps = f.fps,
-                abr = f.abr,
-                vcodec = f.vcodec, acodec = f.acodec,
-                size = maxOf(f.fileSize, f.fileSizeApproximate),
-                url = null, // fuerza la descarga por yt-dlp
-                note = f.formatNote,
+        ensureInit(context)
+        val req = YoutubeDLRequest(url)
+        req.addOption("-J")
+        req.addOption("--no-update")
+        req.addOption("--retries", "5")
+        req.addOption("--extractor-retries", "3")
+        req.addOption("--socket-timeout", "20")
+        val json = YoutubeDL.getInstance().execute(req).out
+        val root = jackson.readTree(json)
+        val title = root.path("title").asText(null) ?: "descarga"
+        val thumb = root.path("thumbnail").asText(null) ?: bestThumb(root)
+
+        // Carrusel: yt-dlp lo entrega como playlist con "entries".
+        val entries = root.path("entries")
+        if (entries.isArray && entries.size() > 0) {
+            val items = entries.mapIndexed { i, e -> entryToItem(e, i + 1) }
+            return MediaInfo(
+                title = title, thumbnail = thumb ?: items.firstOrNull()?.thumbnail,
+                webpageUrl = url, items = items, native = false,
             )
         }
+
+        val fmts = parseFormats(root)
+        if (fmts.any { it.isVideo || it.isAudioOnly }) {
+            return MediaInfo(
+                title = title, thumbnail = thumb, webpageUrl = url,
+                durationSec = root.path("duration").asLong(0), formats = fmts, native = false,
+            )
+        }
+        // Post de una sola foto.
+        val img = root.path("url").asText(null) ?: root.path("display_url").asText(null) ?: thumb
         return MediaInfo(
-            title = vi.title, thumbnail = vi.thumbnail, webpageUrl = url,
-            durationSec = vi.duration.toLong(), formats = fmts, native = false,
+            title = title, thumbnail = thumb ?: img, webpageUrl = url, native = false,
+            items = listOf(CarouselItem(1, thumb ?: img, isImage = true, imageUrl = img)),
         )
+    }
+
+    private fun entryToItem(e: com.fasterxml.jackson.databind.JsonNode, index: Int): CarouselItem {
+        val fmts = parseFormats(e)
+        val videos = fmts.filter { it.isVideo }
+        val thumb = e.path("thumbnail").asText(null) ?: bestThumb(e)
+        return if (videos.isNotEmpty()) {
+            CarouselItem(index, thumb, isImage = false, height = videos.maxOf { it.height })
+        } else {
+            val img = e.path("url").asText(null) ?: e.path("display_url").asText(null) ?: bestThumb(e)
+            CarouselItem(index, thumb ?: img, isImage = true, imageUrl = img)
+        }
+    }
+
+    private fun parseFormats(node: com.fasterxml.jackson.databind.JsonNode): List<MediaFormat> {
+        val arr = node.path("formats")
+        if (!arr.isArray) return emptyList()
+        return arr.mapNotNull { f ->
+            MediaFormat(
+                formatId = f.path("format_id").asText(""),
+                ext = f.path("ext").asText(""),
+                height = f.path("height").asInt(0),
+                width = f.path("width").asInt(0),
+                fps = f.path("fps").asInt(0),
+                abr = f.path("abr").asInt(0),
+                vcodec = f.path("vcodec").asText(null),
+                acodec = f.path("acodec").asText(null),
+                size = maxOf(f.path("filesize").asLong(0), f.path("filesize_approx").asLong(0)),
+                url = null, // fuerza la descarga por yt-dlp
+                note = f.path("format_note").asText(null),
+            )
+        }
+    }
+
+    private fun bestThumb(node: com.fasterxml.jackson.databind.JsonNode): String? {
+        val t = node.path("thumbnails")
+        return if (t.isArray && t.size() > 0) t.last().path("url").asText(null) else null
+    }
+
+    /** Descarga un elemento concreto de un carrusel (vídeo) por su índice. */
+    fun downloadPlaylistItem(
+        context: Context, url: String, item: Int, height: Int, destDir: File,
+        processId: String, onProgress: (Float, Long, String) -> Unit,
+    ): YoutubeDLResponse {
+        ensureInit(context)
+        val req = YoutubeDLRequest(url)
+        req.addOption("--no-update")
+        req.addOption("--retries", "5")
+        req.addOption("--extractor-retries", "3")
+        req.addOption("--socket-timeout", "20")
+        req.addOption("--playlist-items", item.toString())
+        val sel = if (height > 0)
+            "bestvideo[height<=$height]+bestaudio/best[height<=$height]/best"
+        else "bestvideo+bestaudio/best"
+        req.addOption("-f", sel)
+        req.addOption("--merge-output-format", "mp4")
+        req.addOption("-o", File(destDir, "%(title).150s.%(ext)s").absolutePath)
+        req.addOption("--no-mtime")
+        return YoutubeDL.getInstance().execute(req, processId) { p, e, l -> onProgress(p, e, l) }
     }
 
     /**

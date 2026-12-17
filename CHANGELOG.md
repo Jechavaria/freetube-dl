@@ -3,6 +3,17 @@
 Formato: `versionName (versionCode)` — fecha. Esquema **semver pre-1.0** (`0.MINOR.PATCH`):
 PATCH = arreglo/retoque menor · MINOR = cambio sustancial o función nueva · MAJOR → 1.0.0 cuando sea estable.
 
+## 0.14.0 (17) — 2026-12-17  ·  función nueva
+- **Carruseles de Instagram**: ahora se detectan los posts con varias fotos/vídeos
+  y puedes **elegir cuáles descargar** (rejilla con casillas), tanto en la app como
+  al compartir.
+- **Posts de solo fotos**: antes fallaban con "No video formats found"; ahora se
+  descargan como imagen.
+- **Reintentos** en la extracción (arregla el `Errno 103 / connection abort` puntual
+  de Instagram).
+- Fix: en el visor de fotos a pantalla completa, los botones Guardar/Compartir ya no
+  quedan tapados por la barra de navegación.
+
 ## 0.13.0 (16) — 2026-12-17  ·  función nueva
 - **APK mucho más ligero**: solo librerías arm64 (el teléfono) → de ~250 MB a ~90 MB.
 - **Hasta 2 descargas a la vez**, cada una con su propia notificación de progreso,

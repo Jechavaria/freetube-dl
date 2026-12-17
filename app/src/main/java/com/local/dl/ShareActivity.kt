@@ -29,7 +29,9 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.local.dl.engine.Extractor
 import com.local.dl.engine.MediaInfo
+import com.local.dl.ui.CarouselPicker
 import com.local.dl.ui.Pick
+import com.local.dl.ui.enqueueCarousel
 import com.local.dl.ui.quickAudios
 import com.local.dl.ui.quickVideos
 import kotlinx.coroutines.Dispatchers
@@ -134,21 +136,30 @@ private fun ShareSheet(url: String, onClose: () -> Unit) {
                                 modifier = Modifier.weight(1f))
                         }
 
-                        val formats = vi.formats.filter { !it.isStoryboard }
-                        val vids = quickVideos(formats.filter { it.isVideo })
-                        val auds = quickAudios(formats.filter { it.isAudioOnly })
+                        if (vi.items != null) {
+                            CarouselPicker(vi) { sel ->
+                                enqueueCarousel(ctx, vi, sel)
+                                Toast.makeText(ctx, "Descargando ${sel.size} elemento(s)…",
+                                    Toast.LENGTH_SHORT).show()
+                                onClose()
+                            }
+                        } else {
+                            val formats = vi.formats.filter { !it.isStoryboard }
+                            val vids = quickVideos(formats.filter { it.isVideo })
+                            val auds = quickAudios(formats.filter { it.isAudioOnly })
 
-                        if (vids.isNotEmpty()) {
-                            Text("Vídeo", style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary)
-                            vids.forEach { SheetRow(Icons.Default.Movie, it) { enqueue(it) } }
+                            if (vids.isNotEmpty()) {
+                                Text("Vídeo", style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary)
+                                vids.forEach { SheetRow(Icons.Default.Movie, it) { enqueue(it) } }
+                            }
+                            if (auds.isNotEmpty()) {
+                                Text("Audio", style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary)
+                                auds.forEach { SheetRow(Icons.Default.Audiotrack, it) { enqueue(it) } }
+                            }
+                            Spacer(Modifier.height(4.dp))
                         }
-                        if (auds.isNotEmpty()) {
-                            Text("Audio", style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary)
-                            auds.forEach { SheetRow(Icons.Default.Audiotrack, it) { enqueue(it) } }
-                        }
-                        Spacer(Modifier.height(4.dp))
                     }
                 }
             }
