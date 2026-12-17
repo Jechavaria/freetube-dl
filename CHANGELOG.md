@@ -3,6 +3,14 @@
 Formato: `versionName (versionCode)` — fecha. Esquema **semver pre-1.0** (`0.MINOR.PATCH`):
 PATCH = arreglo/retoque menor · MINOR = cambio sustancial o función nueva · MAJOR → 1.0.0 cuando sea estable.
 
+## 0.11.0 (14) — 2026-12-17  ·  función nueva
+- **Compartir desde otras apps con hoja flotante** (estilo SnapTube): al compartir un
+  enlace desde Instagram, TikTok, Facebook o YouTube, aparece una **hoja encima de la red
+  social** con la miniatura y las calidades. Eliges una, se encola en segundo plano y la
+  hoja se cierra → sigues navegando sin salir de la app.
+- Extrae el enlace aunque venga con texto alrededor. Esos sitios se resuelven con yt-dlp
+  (públicos); Instagram privado/con login puede fallar.
+
 ## 0.9.0 (13) — 2026-12-17  ·  sustancial
 - **Notificación de progreso** en vivo (barra que avanza, visible con pantalla bloqueada):
   "Descargando X%" → "Procesando…" (merge) → "✅ Guardado". Servicio en primer plano.

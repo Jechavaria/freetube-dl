@@ -23,12 +23,21 @@ import com.local.dl.ui.DownloadsScreen
 import com.local.dl.ui.HomeScreen
 
 class MainActivity : ComponentActivity() {
+    private val sharedUrl = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotifications()
-        val shared = extractSharedUrl(intent)
-        setContent { AppRoot(shared) }
+        sharedUrl.value = extractSharedUrl(intent)
+        setContent { AppRoot(sharedUrl.value) }
+    }
+
+    // Enlace compartido con la app ya abierta (singleTask).
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractSharedUrl(intent)?.let { sharedUrl.value = it }
     }
 
     private fun requestNotifications() {
@@ -42,11 +51,13 @@ class MainActivity : ComponentActivity() {
 
     private fun extractSharedUrl(intent: Intent?): String? {
         if (intent == null) return null
-        return when (intent.action) {
+        val raw = when (intent.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             Intent.ACTION_VIEW -> intent.dataString
             else -> null
-        }?.trim()
+        } ?: return null
+        // El texto compartido puede traer palabras alrededor: saco el primer enlace.
+        return Regex("https?://\\S+").find(raw)?.value ?: raw.trim()
     }
 }
 
@@ -58,6 +69,7 @@ private fun AppRoot(sharedUrl: String?) {
     val colors = if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
     MaterialTheme(colorScheme = colors) {
         var tab by remember { mutableIntStateOf(0) }
+        LaunchedEffect(sharedUrl) { if (!sharedUrl.isNullOrBlank()) tab = 0 }
         Scaffold(
             topBar = {
                 TopAppBar(title = {
