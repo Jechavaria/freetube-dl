@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.local.dl.ui.DownloadsScreen
 import com.local.dl.ui.HomeScreen
+import com.local.dl.ui.StatusScreen
 
 class MainActivity : ComponentActivity() {
     private val sharedUrl = mutableStateOf<String?>(null)
@@ -74,7 +76,7 @@ private fun AppRoot(sharedUrl: String?) {
             topBar = {
                 TopAppBar(title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (tab == 0) "FreeTube DL" else "Mis descargas")
+                        Text(when (tab) { 0 -> "FreeTube DL"; 1 -> "Mis descargas"; else -> "Estados" })
                         Spacer(Modifier.width(8.dp))
                         Text(
                             "v${BuildConfig.VERSION_NAME}",
@@ -96,12 +98,18 @@ private fun AppRoot(sharedUrl: String?) {
                         icon = { Icon(Icons.Default.VideoLibrary, null) },
                         label = { Text("Descargas") }
                     )
+                    NavigationBarItem(
+                        selected = tab == 2, onClick = { tab = 2 },
+                        icon = { Icon(Icons.Default.PhotoLibrary, null) },
+                        label = { Text("Estados") }
+                    )
                 }
             }
         ) { pad ->
             when (tab) {
                 0 -> HomeScreen(Modifier.padding(pad), sharedUrl ?: "")
-                else -> DownloadsScreen(Modifier.padding(pad))
+                1 -> DownloadsScreen(Modifier.padding(pad))
+                else -> StatusScreen(Modifier.padding(pad))
             }
         }
     }

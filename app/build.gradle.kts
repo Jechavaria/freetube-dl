@@ -19,8 +19,8 @@ android {
         //   MINOR (+0.1.0): cambio sustancial o función nueva (p.ej. motor NewPipe).
         //   MAJOR -> 1.0.0: cuando sea estable y completa.
         // versionCode: entero monótono, SIEMPRE +1 en cada build que se publique.
-        versionCode = 14
-        versionName = "0.11.0"
+        versionCode = 15
+        versionName = "0.12.0"
     }
 
     buildTypes {
@@ -61,6 +61,7 @@ dependencies {
     implementation("io.github.junkfood02.youtubedl-android:aria2c:$ytdlp")
 
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")

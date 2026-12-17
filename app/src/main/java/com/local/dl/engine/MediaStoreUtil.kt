@@ -57,6 +57,33 @@ object MediaStoreUtil {
         return uri
     }
 
+    /** Guarda en la galería un estado (imagen/vídeo) desde un InputStream. */
+    fun saveStatus(context: Context, displayName: String, isVideo: Boolean, input: java.io.InputStream): Uri? {
+        val resolver = context.contentResolver
+        val collection = if (isVideo)
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        else
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val relDir = if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
+        val ext = displayName.substringAfterLast('.', "")
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(ext))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$relDir/FreeTubeDL")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+        }
+        val uri = resolver.insert(collection, values) ?: return null
+        resolver.openOutputStream(uri)?.use { out -> input.use { it.copyTo(out) } }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        }
+        return uri
+    }
+
     /** Lista lo descargado por la app (carpeta FreeTubeDL en Movies y Music). */
     fun listDownloads(context: Context): List<DownloadItem> {
         val items = ArrayList<DownloadItem>()
@@ -106,6 +133,9 @@ object MediaStoreUtil {
         "m4a", "aac" -> "audio/mp4"
         "mp3" -> "audio/mpeg"
         "opus", "ogg" -> "audio/ogg"
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
         else -> "application/octet-stream"
     }
 }

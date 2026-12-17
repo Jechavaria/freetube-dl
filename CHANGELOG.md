@@ -3,6 +3,11 @@
 Formato: `versionName (versionCode)` — fecha. Esquema **semver pre-1.0** (`0.MINOR.PATCH`):
 PATCH = arreglo/retoque menor · MINOR = cambio sustancial o función nueva · MAJOR → 1.0.0 cuando sea estable.
 
+## 0.12.0 (15) — 2026-12-17  ·  función nueva
+- **Estados de WhatsApp**: nueva pestaña para ver, **guardar** y **compartir** los estados
+  (fotos y vídeos) de tus contactos, y reproducir los vídeos en el reproductor propio.
+  Acceso correcto por SAF (autorizas la carpeta `.Statuses` una vez, sin permisos peligrosos).
+
 ## 0.11.0 (14) — 2026-12-17  ·  función nueva
 - **Compartir desde otras apps con hoja flotante** (estilo SnapTube): al compartir un
   enlace desde Instagram, TikTok, Facebook o YouTube, aparece una **hoja encima de la red
