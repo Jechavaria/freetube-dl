@@ -96,6 +96,25 @@ fun HomeScreen(modifier: Modifier = Modifier, initialUrl: String = "") {
 
         if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
 
+        val multi = vm.links()
+        if (multi.size > 1) {
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${multi.size} enlaces detectados", fontWeight = FontWeight.Medium)
+                    Text("Descargar todos de una vez:", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.downloadAll(true) }, modifier = Modifier.weight(1f)) {
+                            Text("Audio")
+                        }
+                        OutlinedButton(onClick = { vm.downloadAll(false) }, modifier = Modifier.weight(1f)) {
+                            Text("Vídeo")
+                        }
+                    }
+                }
+            }
+        }
+
         vm.info?.let { vi ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {

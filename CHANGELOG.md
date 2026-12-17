@@ -3,6 +3,14 @@
 Formato: `versionName (versionCode)` — fecha. Esquema **semver pre-1.0** (`0.MINOR.PATCH`):
 PATCH = arreglo/retoque menor · MINOR = cambio sustancial o función nueva · MAJOR → 1.0.0 cuando sea estable.
 
+## 0.9.0 (13) — 2026-12-17  ·  sustancial
+- **Notificación de progreso** en vivo (barra que avanza, visible con pantalla bloqueada):
+  "Descargando X%" → "Procesando…" (merge) → "✅ Guardado". Servicio en primer plano.
+- **Cola de descargas**: pega **varios enlaces** y se descargan uno tras otro (álbum),
+  con botones "Descargar todo: Audio / Vídeo". Cada enlace se re-extrae en fresco.
+- La descarga ya corre en segundo plano (sigue aunque salgas de la app).
+- Pide permiso de notificaciones en Android 13+.
+
 ## 0.8.2 (12) — 2026-12-17
 - Fix: el estado de la pantalla de descarga y la descarga en curso ya **no se pierden**
   al cambiar de pestaña o rotar. Estado y trabajo movidos a un `HomeViewModel`

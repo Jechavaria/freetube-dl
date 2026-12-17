@@ -19,8 +19,8 @@ android {
         //   MINOR (+0.1.0): cambio sustancial o función nueva (p.ej. motor NewPipe).
         //   MAJOR -> 1.0.0: cuando sea estable y completa.
         // versionCode: entero monótono, SIEMPRE +1 en cada build que se publique.
-        versionCode = 12
-        versionName = "0.8.2"
+        versionCode = 13
+        versionName = "0.9.0"
     }
 
     buildTypes {
