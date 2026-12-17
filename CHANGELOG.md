@@ -3,6 +3,11 @@
 Formato: `versionName (versionCode)` — fecha. Esquema **semver pre-1.0** (`0.MINOR.PATCH`):
 PATCH = arreglo/retoque menor · MINOR = cambio sustancial o función nueva · MAJOR → 1.0.0 cuando sea estable.
 
+## 0.8.2 (12) — 2026-12-17
+- Fix: el estado de la pantalla de descarga y la descarga en curso ya **no se pierden**
+  al cambiar de pestaña o rotar. Estado y trabajo movidos a un `HomeViewModel`
+  (alcance de Activity, descarga en `viewModelScope`). Guarda contra descargas duplicadas.
+
 ## 0.8.1 (11) — 2026-12-16
 - Fix 403 al descargar: NewPipeExtractor subido a **v0.27.1** (v0.26.5 usaba los clientes
   ANDROID/IOS de YouTube, que ahora exigen PoToken → 403). Mantener siempre ≥ 0.27.1.

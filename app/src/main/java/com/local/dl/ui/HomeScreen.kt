@@ -16,21 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import com.local.dl.engine.DownloadLog
-import com.local.dl.engine.Extractor
 import com.local.dl.engine.MediaFormat
-import com.local.dl.engine.MediaInfo
-import com.local.dl.engine.MediaStoreUtil
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.UUID
 
 /* ---------- utilidades de formato ---------- */
 private fun Long.mb() = if (this > 0) "${this / 1_000_000} MB" else "≈"
@@ -83,20 +73,10 @@ private fun quickAudios(audios: List<MediaFormat>): List<Pick> {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(modifier: Modifier = Modifier, initialUrl: String = "") {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val vm: HomeViewModel = viewModel()
 
-    var url by remember { mutableStateOf(initialUrl) }
-    var info by remember { mutableStateOf<MediaInfo?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var progress by remember { mutableStateOf(0f) } // 0..1
-    var status by remember { mutableStateOf("") }
-    var advVideo by remember { mutableStateOf(false) }
-    var advAudio by remember { mutableStateOf(false) }
-
-    fun go(fmt: MediaFormat) {
-        val current = info ?: return
-        download(scope, ctx, current, fmt, { status = it }, { progress = it })
+    LaunchedEffect(initialUrl) {
+        if (initialUrl.isNotBlank() && vm.url.isBlank()) vm.url = initialUrl
     }
 
     Column(
@@ -105,29 +85,18 @@ fun HomeScreen(modifier: Modifier = Modifier, initialUrl: String = "") {
     ) {
         Spacer(Modifier.height(4.dp))
         OutlinedTextField(
-            value = url, onValueChange = { url = it },
+            value = vm.url, onValueChange = { vm.url = it },
             label = { Text("Pega el enlace del vídeo") },
             modifier = Modifier.fillMaxWidth(), singleLine = true
         )
         Button(
-            onClick = {
-                loading = true; info = null; status = ""; progress = 0f
-                advVideo = false; advAudio = false
-                val appCtx = ctx.applicationContext
-                scope.launch {
-                    try {
-                        info = withContext(Dispatchers.IO) { Extractor.getInfo(appCtx, url.trim()) }
-                    } catch (e: Exception) {
-                        status = "Error: ${e.message?.take(300)}"
-                    } finally { loading = false }
-                }
-            },
-            enabled = url.isNotBlank() && !loading, modifier = Modifier.fillMaxWidth()
-        ) { Text(if (loading) "Resolviendo…" else "Buscar formatos") }
+            onClick = { vm.search() },
+            enabled = vm.url.isNotBlank() && !vm.loading, modifier = Modifier.fillMaxWidth()
+        ) { Text(if (vm.loading) "Resolviendo…" else "Buscar formatos") }
 
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (vm.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
 
-        info?.let { vi ->
+        vm.info?.let { vi ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 val thumb = vi.thumbnail
@@ -146,31 +115,31 @@ fun HomeScreen(modifier: Modifier = Modifier, initialUrl: String = "") {
             val audios = formats.filter { it.isAudioOnly }
 
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { SectionHeader("Vídeo", advVideo) { advVideo = !advVideo } }
-                if (advVideo) {
-                    item { AdvancedVideoPanel(videos) { f -> go(f) } }
+                item { SectionHeader("Vídeo", vm.advVideo) { vm.advVideo = !vm.advVideo } }
+                if (vm.advVideo) {
+                    item { AdvancedVideoPanel(videos) { f -> vm.download(f) } }
                 } else {
                     items(quickVideos(videos)) { p ->
-                        FormatRow(Icons.Default.Movie, p.label, p.detail, p.size) { go(p.fmt) }
+                        FormatRow(Icons.Default.Movie, p.label, p.detail, p.size) { vm.download(p.fmt) }
                     }
                 }
 
-                item { SectionHeader("Audio (solo sonido)", advAudio) { advAudio = !advAudio } }
-                if (advAudio) {
-                    item { AdvancedAudioPanel(audios) { f -> go(f) } }
+                item { SectionHeader("Audio (solo sonido)", vm.advAudio) { vm.advAudio = !vm.advAudio } }
+                if (vm.advAudio) {
+                    item { AdvancedAudioPanel(audios) { f -> vm.download(f) } }
                 } else {
                     items(quickAudios(audios)) { p ->
-                        FormatRow(Icons.Default.Audiotrack, p.label, p.detail, p.size) { go(p.fmt) }
+                        FormatRow(Icons.Default.Audiotrack, p.label, p.detail, p.size) { vm.download(p.fmt) }
                     }
                 }
             }
         }
 
-        if (status.isNotEmpty()) {
+        if (vm.status.isNotEmpty()) {
             HorizontalDivider()
-            Text(status, style = MaterialTheme.typography.bodySmall)
-            AnimatedVisibility(progress > 0f) {
-                LinearProgressIndicator({ progress }, Modifier.fillMaxWidth())
+            Text(vm.status, style = MaterialTheme.typography.bodySmall)
+            AnimatedVisibility(vm.progress > 0f) {
+                LinearProgressIndicator({ vm.progress }, Modifier.fillMaxWidth())
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -192,7 +161,6 @@ private fun SectionHeader(text: String, active: Boolean, onToggle: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdvancedVideoPanel(videos: List<MediaFormat>, onDownload: (MediaFormat) -> Unit) {
-    // Una entrada por resolución (preferimos mp4 con audio).
     val byHeight = videos.filter { it.height > 0 }
         .groupBy { it.height }
         .map { (_, g) ->
@@ -264,30 +232,6 @@ private fun FormatRow(icon: ImageVector, title: String, subtitle: String, size: 
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(size, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-private fun download(
-    scope: CoroutineScope, ctx: android.content.Context,
-    info: MediaInfo, fmt: MediaFormat,
-    onStatus: (String) -> Unit, onProgress: (Float) -> Unit
-) {
-    val appCtx = ctx.applicationContext
-    val dir = File(appCtx.getExternalFilesDir(null), "dl").apply { mkdirs() }
-    val pid = UUID.randomUUID().toString()
-    onStatus("Descargando…"); onProgress(0f)
-    scope.launch {
-        try {
-            val file = Extractor.download(appCtx, info, fmt, dir, null, pid) { p -> onProgress(p) }
-            withContext(Dispatchers.IO) {
-                val name = file.name
-                MediaStoreUtil.publish(appCtx, file)
-                DownloadLog.save(appCtx, name, info.webpageUrl)
-                onStatus("✅ Guardado en Galería: $name")
-            }
-        } catch (e: Exception) {
-            onStatus("Error: ${e.message?.take(300)}")
         }
     }
 }
