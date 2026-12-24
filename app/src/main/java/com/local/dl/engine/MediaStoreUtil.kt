@@ -31,8 +31,14 @@ object MediaStoreUtil {
 
     private val AUDIO_EXT = setOf("m4a", "mp3", "opus", "aac", "ogg", "flac", "wav")
 
-    fun publish(context: Context, file: File): Uri? {
-        val isAudio = file.extension.lowercase() in AUDIO_EXT
+    /**
+     * [isAudio] lo decide quien descarga (sabe si el formato era solo-audio), no
+     * la extensión: el audio de YouTube llega a menudo como Opus en .webm, y
+     * clasificarlo por extensión lo mandaba a Movies/ como vídeo. Si no se sabe
+     * (null), se cae a la extensión como último recurso.
+     */
+    fun publish(context: Context, file: File, isAudio: Boolean? = null): Uri? {
+        val isAudio = isAudio ?: (file.extension.lowercase() in AUDIO_EXT)
         val resolver = context.contentResolver
         val collection = if (isAudio)
             MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -42,7 +48,7 @@ object MediaStoreUtil {
         val relDir = if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(file.extension))
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(file.extension, isAudio))
             put(MediaStore.MediaColumns.RELATIVE_PATH, "$relDir/FreeTubeDL")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -133,9 +139,9 @@ object MediaStoreUtil {
         }
     }
 
-    private fun mimeOf(ext: String): String = when (ext.lowercase()) {
-        "mp4", "m4v" -> "video/mp4"
-        "webm" -> "video/webm"
+    private fun mimeOf(ext: String, isAudio: Boolean = false): String = when (ext.lowercase()) {
+        "mp4", "m4v" -> if (isAudio) "audio/mp4" else "video/mp4"
+        "webm" -> if (isAudio) "audio/webm" else "video/webm"
         "mkv" -> "video/x-matroska"
         "m4a", "aac" -> "audio/mp4"
         "mp3" -> "audio/mpeg"

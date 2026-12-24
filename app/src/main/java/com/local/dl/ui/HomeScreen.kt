@@ -474,7 +474,7 @@ private fun convert(
                     ?.maxByOrNull { it.lastModified() }
                 if (produced != null) {
                     val name = produced.name
-                    MediaStoreUtil.publish(appCtx, produced)
+                    MediaStoreUtil.publish(appCtx, produced, isAudio = audioOnly)
                     DownloadLog.save(appCtx, name, url)
                     onDone("✅ Convertido: $name")
                 } else onDone("No se pudo convertir.")

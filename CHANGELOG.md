@@ -3,6 +3,18 @@
 Formato: `versionName (versionCode)` — fecha. Esquema **semver pre-1.0** (`0.MINOR.PATCH`):
 PATCH = arreglo/retoque menor · MINOR = cambio sustancial o función nueva · MAJOR → 1.0.0 cuando sea estable.
 
+## 0.17.1 (28) — 2026-12-24  ·  arreglo: audio en .webm clasificado como vídeo
+- **La música en `.webm` (Opus) se guardaba como vídeo** (iba a Movies/ en vez de
+  Music/, salía en la pestaña Vídeo con miniatura negra, y se registraba como
+  `video/webm`). Pasaba con el audio de YouTube, que suele venir en Opus/WebM.
+  Caso real: "Ricardo Arjona - Mojado" bajado como música.
+  - Causa: el publicador decidía audio/vídeo **por la extensión** del archivo, y
+    `.webm` no estaba en la lista de audio (porque un .webm también puede ser vídeo).
+  - Arreglo: ahora quien descarga le dice al publicador si el formato era solo-audio;
+    ya no se adivina por la extensión. El MIME de un `.webm` de audio pasa a `audio/webm`.
+  - Nota: corrige las descargas **nuevas**. Las ya guardadas mal (p.ej. ese "Mojado")
+    siguen en Movies/ hasta volver a bajarlas o moverlas.
+
 ## 0.17.0 (27) — 2026-12-24  ·  autoactualización dentro de la app
 - **La app se actualiza sola** (como SnapTube): comprueba en GitHub Releases si hay
   versión nueva —automáticamente una vez al día al abrir, y con el botón "Buscar

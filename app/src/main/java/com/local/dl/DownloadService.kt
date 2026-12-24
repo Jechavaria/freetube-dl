@@ -138,7 +138,7 @@ class DownloadService : Service() {
         val file = dir.listFiles()
             ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".tmp") }
             ?.maxByOrNull { it.lastModified() } ?: throw java.io.IOException("no se encontró el archivo")
-        if (MediaStoreUtil.publish(this, file) == null)
+        if (MediaStoreUtil.publish(this, file, isAudio = false) == null)
             throw java.io.IOException("no se pudo guardar en la galería (¿almacenamiento lleno?)")
         DownloadLog.save(this, file.name, url)
         notifyDone(notifId, file.name, "✅ Guardado: ${file.name}", true)
@@ -161,7 +161,7 @@ class DownloadService : Service() {
                 title, pct, processing))
             DownloadProgress.update(notifId, pct = pct, indeterminate = processing)
         }
-        if (MediaStoreUtil.publish(this, file) == null)
+        if (MediaStoreUtil.publish(this, file, isAudio = audio) == null)
             throw java.io.IOException("no se pudo guardar en la galería (¿almacenamiento lleno?)")
         // Portada real de la fuente, para que el historial la muestre sea audio o vídeo.
         ThumbCache.fetch(this, file.name, info.thumbnail)
