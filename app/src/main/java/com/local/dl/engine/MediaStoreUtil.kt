@@ -4,23 +4,28 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
+
+enum class MediaKind { VIDEO, AUDIO, IMAGE }
 
 data class DownloadItem(
     val uri: Uri,
     val name: String,
     val size: Long,
     val mime: String,
-    val isVideo: Boolean
-)
+    val kind: MediaKind,
+    val dateAdded: Long = 0L,
+) {
+    val isVideo get() = kind == MediaKind.VIDEO
+    val isImage get() = kind == MediaKind.IMAGE
+}
 
 /**
  * Publica un archivo descargado (en la carpeta privada de la app) a la
- * colección pública correspondiente (Movies / Music) para que aparezca
- * en la Galería. Scoped storage, sin permisos de almacenamiento.
+ * colección pública correspondiente (Movies / Music / Pictures) para que
+ * aparezca en la Galería. Scoped storage, sin permisos de almacenamiento.
  */
 object MediaStoreUtil {
 
@@ -38,26 +43,26 @@ object MediaStoreUtil {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(file.extension))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$relDir/FreeTubeDL")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$relDir/FreeTubeDL")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
 
-        val uri = resolver.insert(collection, values) ?: return null
+        // Si Android rechaza el registro (almacenamiento lleno, MediaStore
+        // deshabilitado…), borramos el temporal igualmente para no dejar basura
+        // en la carpeta privada, y devolvemos null para que el llamante avise.
+        val uri = resolver.insert(collection, values)
+        if (uri == null) { file.delete(); return null }
         resolver.openOutputStream(uri)?.use { out ->
             file.inputStream().use { it.copyTo(out) }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            values.clear()
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-        }
+        values.clear()
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
         file.delete()
         return uri
     }
 
-    /** Guarda en la galería un estado (imagen/vídeo) desde un InputStream. */
+    /** Guarda en la galería un estado/foto/vídeo desde un InputStream. */
     fun saveStatus(context: Context, displayName: String, isVideo: Boolean, input: java.io.InputStream): Uri? {
         val resolver = context.contentResolver
         val collection = if (isVideo)
@@ -69,30 +74,29 @@ object MediaStoreUtil {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(ext))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$relDir/FreeTubeDL")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$relDir/FreeTubeDL")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(collection, values) ?: return null
         resolver.openOutputStream(uri)?.use { out -> input.use { it.copyTo(out) } }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            values.clear()
-            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-        }
+        values.clear()
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
         return uri
     }
 
-    /** Lista lo descargado por la app (carpeta FreeTubeDL en Movies y Music). */
+    /** Lista lo descargado por la app (carpeta FreeTubeDL en Movies, Music y Pictures). */
     fun listDownloads(context: Context): List<DownloadItem> {
         val items = ArrayList<DownloadItem>()
-        queryInto(context, MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), true, items)
-        queryInto(context, MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), false, items)
-        return items
+        queryInto(context, MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), MediaKind.VIDEO, items)
+        queryInto(context, MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), MediaKind.AUDIO, items)
+        queryInto(context, MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL), MediaKind.IMAGE, items)
+        // Cada tipo vive en una colección distinta; fusiono y ordeno por fecha
+        // para que el historial salga realmente "lo más reciente primero".
+        return items.sortedByDescending { it.dateAdded }
     }
 
-    private fun queryInto(context: Context, collection: Uri, isVideo: Boolean, out: MutableList<DownloadItem>) {
+    private fun queryInto(context: Context, collection: Uri, kind: MediaKind, out: MutableList<DownloadItem>) {
         val proj = arrayOf(
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DISPLAY_NAME,
@@ -100,10 +104,8 @@ object MediaStoreUtil {
             MediaStore.MediaColumns.MIME_TYPE,
             MediaStore.MediaColumns.DATE_ADDED
         )
-        val (sel, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-            MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?" to arrayOf("%FreeTubeDL%")
-        else
-            MediaStore.MediaColumns.DATA + " LIKE ?" to arrayOf("%/FreeTubeDL/%")
+        val sel = MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?"
+        val args = arrayOf("%FreeTubeDL%")
         val sort = MediaStore.MediaColumns.DATE_ADDED + " DESC"
 
         context.contentResolver.query(collection, proj, sel, args, sort)?.use { c ->
@@ -111,6 +113,10 @@ object MediaStoreUtil {
             val nameC = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
             val sizeC = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
             val mimeC = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+            val dateC = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+            val fallbackMime = when (kind) {
+                MediaKind.VIDEO -> "video/*"; MediaKind.AUDIO -> "audio/*"; MediaKind.IMAGE -> "image/*"
+            }
             while (c.moveToNext()) {
                 val id = c.getLong(idC)
                 out.add(
@@ -118,8 +124,9 @@ object MediaStoreUtil {
                         uri = ContentUris.withAppendedId(collection, id),
                         name = c.getString(nameC) ?: "(archivo)",
                         size = c.getLong(sizeC),
-                        mime = c.getString(mimeC) ?: if (isVideo) "video/*" else "audio/*",
-                        isVideo = isVideo
+                        mime = c.getString(mimeC) ?: fallbackMime,
+                        kind = kind,
+                        dateAdded = c.getLong(dateC)
                     )
                 )
             }

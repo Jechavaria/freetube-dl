@@ -12,12 +12,14 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.local.dl.engine.DownloadLog
+import com.local.dl.engine.DownloadProgress
 import com.local.dl.engine.Extractor
 import com.local.dl.engine.MediaFormat
 import com.local.dl.engine.MediaInfo
 import com.local.dl.engine.MediaStoreUtil
 import com.local.dl.engine.NewPipeEngine
 import com.local.dl.engine.NpDownloader
+import com.local.dl.engine.ThumbCache
 import com.local.dl.engine.YtdlpEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +42,7 @@ class DownloadService : Service() {
     private val sem = Semaphore(2)         // hasta 2 descargas simultáneas
     private val active = AtomicInteger(0)  // tareas en curso + en espera
     private val seq = AtomicInteger(1)     // ids de notificación por tarea (1 = resumen)
+    @Volatile private var stopping = false // evita re-publicar el resumen tras parar
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,7 +54,8 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val url = intent?.getStringExtra(EX_URL)
         val imageUrl = intent?.getStringExtra(EX_IMAGE_URL)
-        if (url.isNullOrBlank() && imageUrl.isNullOrBlank()) {
+        val directVideo = intent?.getStringExtra(EX_VIDEO_URL)
+        if (url.isNullOrBlank() && imageUrl.isNullOrBlank() && directVideo.isNullOrBlank()) {
             if (active.get() == 0) stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -60,25 +64,35 @@ class DownloadService : Service() {
         val abr = intent.getIntExtra(EX_ABR, 0)
         val plItem = intent.getIntExtra(EX_PLITEM, 0)
         val name = intent.getStringExtra(EX_NAME)
-        val notifId = seq.incrementAndGet()
-        active.incrementAndGet()
-        updateSummary()
+        val notifId = taskStarted()
+        val isAudioTask = audio && imageUrl == null && directVideo == null && plItem == 0
+        DownloadProgress.start(notifId, name ?: "Preparando…", isAudioTask)
         scope.launch {
             try {
                 sem.withPermit {
-                    when {
-                        imageUrl != null -> processImage(imageUrl, name ?: "imagen.jpg", notifId)
-                        plItem > 0 -> processPlaylistVideo(url!!, plItem, height, notifId)
-                        else -> process(url!!, audio, height, abr, notifId)
+                    // Tope de tiempo por tarea: si algo se cuelga (red/mux), la tarea
+                    // se cancela y el servicio limpia su notificación, en vez de
+                    // quedarse "descargando" para siempre.
+                    kotlinx.coroutines.withTimeout(45 * 60 * 1000L) {
+                        when {
+                            imageUrl != null -> processImage(imageUrl, name ?: "imagen.jpg", notifId)
+                            directVideo != null -> processVideoDirect(directVideo, name ?: "video.mp4", url, notifId)
+                            plItem > 0 -> processPlaylistVideo(url!!, plItem, height, notifId)
+                            else -> process(url!!, audio, height, abr, notifId)
+                        }
                     }
                 }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                notifyDone(notifId, "Caducó", "la descarga tardó demasiado y se canceló", false)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Cancelación real (servicio detenido): quita la notificación en curso.
+                NotificationManagerCompat.from(this@DownloadService).cancel(notifId)
+                throw e
             } catch (e: Exception) {
                 notifyDone(notifId, "Error", e.message?.take(140) ?: "falló la descarga", false)
             } finally {
-                if (active.decrementAndGet() == 0) {
-                    ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                    stopSelf()
-                } else updateSummary()
+                DownloadProgress.finish(notifId)
+                taskFinished()
             }
         }
         return START_NOT_STICKY
@@ -95,17 +109,37 @@ class DownloadService : Service() {
         notifyDone(notifId, name, "✅ Foto guardada", true)
     }
 
+    /**
+     * Vídeo por enlace directo (p.ej. og:video de Threads). Baja el stream con
+     * OkHttp y lo guarda en la galería como vídeo, sin pasar por yt-dlp.
+     */
+    private fun processVideoDirect(videoUrl: String, name: String, srcPage: String?, notifId: Int) {
+        notify(notifId, buildProgress("Descargando vídeo…", name, 0, true))
+        val safe = if (name.endsWith(".mp4", true)) name else "$name.mp4"
+        val req = okhttp3.Request.Builder().url(videoUrl)
+            .header("User-Agent", NpDownloader.USER_AGENT).build()
+        NewPipeEngine.http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw java.io.IOException("HTTP ${resp.code}")
+            val body = resp.body ?: throw java.io.IOException("respuesta vacía")
+            MediaStoreUtil.saveStatus(this, safe, true, body.byteStream())
+        }
+        DownloadLog.save(this, safe, srcPage ?: videoUrl)
+        notifyDone(notifId, safe, "✅ Vídeo guardado", true)
+    }
+
     private fun processPlaylistVideo(url: String, item: Int, height: Int, notifId: Int) {
         notify(notifId, buildProgress("Descargando…", "FreeTube DL", 0, true))
         val dir = File(getExternalFilesDir(null), "dl").apply { mkdirs() }
         YtdlpEngine.downloadPlaylistItem(this, url, item, height, dir, UUID.randomUUID().toString()) { p, _, _ ->
             val pct = p.toInt().coerceIn(0, 100)
             notify(notifId, buildProgress("Descargando $pct%", "FreeTube DL", pct, pct <= 0))
+            DownloadProgress.update(notifId, pct = pct, indeterminate = pct <= 0)
         }
         val file = dir.listFiles()
             ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".tmp") }
             ?.maxByOrNull { it.lastModified() } ?: throw java.io.IOException("no se encontró el archivo")
-        MediaStoreUtil.publish(this, file)
+        if (MediaStoreUtil.publish(this, file) == null)
+            throw java.io.IOException("no se pudo guardar en la galería (¿almacenamiento lleno?)")
         DownloadLog.save(this, file.name, url)
         notifyDone(notifId, file.name, "✅ Guardado: ${file.name}", true)
     }
@@ -117,6 +151,7 @@ class DownloadService : Service() {
         val fmt = (if (audio) pickAudio(info, abr) else pickVideo(info, height))
             ?: throw IllegalStateException("sin formato para $title")
         val merging = fmt.isVideo && !fmt.hasAudio
+        DownloadProgress.update(notifId, title = title, pct = 0, indeterminate = true)
 
         val dir = File(getExternalFilesDir(null), "dl").apply { mkdirs() }
         val file = Extractor.download(this, info, fmt, dir, null, UUID.randomUUID().toString()) { p ->
@@ -124,8 +159,12 @@ class DownloadService : Service() {
             val processing = merging && p >= 0.9f
             notify(notifId, buildProgress(if (processing) "Procesando…" else "Descargando $pct%",
                 title, pct, processing))
+            DownloadProgress.update(notifId, pct = pct, indeterminate = processing)
         }
-        MediaStoreUtil.publish(this, file)
+        if (MediaStoreUtil.publish(this, file) == null)
+            throw java.io.IOException("no se pudo guardar en la galería (¿almacenamiento lleno?)")
+        // Portada real de la fuente, para que el historial la muestre sea audio o vídeo.
+        ThumbCache.fetch(this, file.name, info.thumbnail)
         DownloadLog.save(this, file.name, url)
         notifyDone(notifId, title, "✅ Guardado: ${file.name}", true)
     }
@@ -179,7 +218,38 @@ class DownloadService : Service() {
             .build()
     }
 
-    private fun updateSummary() = notify(FG_ID, buildSummary())
+    /** Registra el inicio de una tarea y devuelve su id de notificación. */
+    @Synchronized
+    private fun taskStarted(): Int {
+        stopping = false
+        val id = seq.incrementAndGet()
+        active.incrementAndGet()
+        updateSummary()
+        return id
+    }
+
+    /**
+     * Cierre de una tarea, serializado: si era la última, marca "parando" (para
+     * que ninguna tarea rezagada vuelva a publicar el resumen), quita la
+     * notificación-resumen por las DOS vías (primer plano y normal) y detiene el
+     * servicio. Esto elimina la notificación "descargando" huérfana que quedaba
+     * con descargas simultáneas.
+     */
+    @Synchronized
+    private fun taskFinished() {
+        if (active.decrementAndGet() == 0) {
+            stopping = true
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            NotificationManagerCompat.from(this).cancel(FG_ID)
+            stopSelf()
+        } else {
+            updateSummary()
+        }
+    }
+
+    private fun updateSummary() {
+        if (!stopping) notify(FG_ID, buildSummary())
+    }
 
     private fun buildProgress(text: String, title: String, pct: Int, indeterminate: Boolean): Notification =
         NotificationCompat.Builder(this, CHANNEL)
@@ -195,8 +265,7 @@ class DownloadService : Service() {
     private fun startForegroundCompat(n: Notification) {
         ServiceCompat.startForeground(
             this, FG_ID, n,
-            if (android.os.Build.VERSION.SDK_INT >= 29)
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         )
     }
 
@@ -218,6 +287,9 @@ class DownloadService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        stopping = true
+        // Red de seguridad: nunca dejar la notificación-resumen huérfana.
+        NotificationManagerCompat.from(this).cancel(FG_ID)
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 
@@ -230,6 +302,7 @@ class DownloadService : Service() {
         private const val EX_ABR = "abr"
         private const val EX_PLITEM = "plitem"
         private const val EX_IMAGE_URL = "imageUrl"
+        private const val EX_VIDEO_URL = "videoUrl"
         private const val EX_NAME = "name"
 
         fun enqueue(context: Context, url: String, audio: Boolean, height: Int, abr: Int) {
@@ -246,6 +319,15 @@ class DownloadService : Service() {
             val i = Intent(context, DownloadService::class.java)
                 .putExtra(EX_IMAGE_URL, imageUrl)
                 .putExtra(EX_NAME, name)
+            ContextCompat.startForegroundService(context, i)
+        }
+
+        /** Vídeo por enlace directo (og:video de Threads, etc.). */
+        fun enqueueVideoDirect(context: Context, videoUrl: String, name: String, srcPage: String?) {
+            val i = Intent(context, DownloadService::class.java)
+                .putExtra(EX_VIDEO_URL, videoUrl)
+                .putExtra(EX_NAME, name)
+                .putExtra(EX_URL, srcPage)
             ContextCompat.startForegroundService(context, i)
         }
 

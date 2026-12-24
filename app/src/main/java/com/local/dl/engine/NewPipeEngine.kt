@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import java.io.File
@@ -95,9 +96,15 @@ object NewPipeEngine {
                 url = v.content, note = v.resolution,
             )
         }
-        // Audio
-        for (a in si.audioStreams) {
-            if (a.deliveryMethod != DeliveryMethod.PROGRESSIVE_HTTP || !a.isUrl) continue
+        // Audio. Prefiere la pista ORIGINAL del vídeo: YouTube ahora incluye
+        // doblajes automáticos (DUBBED) a otros idiomas y, sin esto, una descarga
+        // podía salir con el audio en otro idioma. Respaldo: si no hay ninguna
+        // marcada como original (vídeo raro o mal etiquetado) usamos todas, para
+        // no quedarnos sin audio (evita "sin formato" y que falle el merge).
+        val usableAudios = si.audioStreams
+            .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
+        val audioPool = usableAudios.filter { isOriginalTrack(it) }.ifEmpty { usableAudios }
+        for (a in audioPool) {
             val abr = if (a.averageBitrate > 0) a.averageBitrate else a.bitrate / 1000
             val il = runCatching { a.itagItem }.getOrNull()
             fmts += MediaFormat(
@@ -108,9 +115,8 @@ object NewPipeEngine {
             )
         }
 
-        // Mejor audio m4a (AAC) para el merge a mp4.
-        val bestA = si.audioStreams
-            .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
+        // Mejor audio m4a (AAC) para el merge a mp4 (del mismo pool original-preferente).
+        val bestA = audioPool
             .sortedWith(
                 compareByDescending<AudioStream> { it.format == NpFormat.M4A }
                     .thenByDescending { if (it.averageBitrate > 0) it.averageBitrate else it.bitrate }
@@ -143,8 +149,10 @@ object NewPipeEngine {
             else -> { // vídeo-solo -> bajar vídeo + audio y muxear
                 val audioUrl = info.mergeAudioUrl
                     ?: throw IOException("no hay pista de audio para mezclar")
-                val vTmp = File(destDir, "$base.v.tmp")
-                val aTmp = File(destDir, "$base.a.tmp")
+                // Sufijo único: dos descargas con el MISMO título a la vez no se pisan.
+                val tag = System.nanoTime()
+                val vTmp = File(destDir, "$base.$tag.v.tmp")
+                val aTmp = File(destDir, "$base.$tag.a.tmp")
                 try {
                     httpGet(fmt.url!!, vTmp) { onProgress(it * 0.6f) }
                     httpGet(audioUrl, aTmp) { onProgress(0.6f + it * 0.3f) }
@@ -164,6 +172,13 @@ object NewPipeEngine {
 
     private fun parseRes(res: String?): Int =
         res?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
+
+    /** La pista original del vídeo (no un doblaje). Null = vídeo con un solo
+     *  audio: se acepta como original. */
+    private fun isOriginalTrack(a: AudioStream): Boolean {
+        val t = runCatching { a.audioTrackType }.getOrNull()
+        return t == null || t == AudioTrackType.ORIGINAL
+    }
 
     private fun sanitize(name: String): String =
         name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().take(120).ifBlank { "video" }
@@ -196,7 +211,9 @@ object NewPipeEngine {
         }
     }
 
-    @OptIn(UnstableApi::class)
+    // Media3 marca UnstableApi con @RequiresOptIn de AndroidX, así que el opt-in
+    // debe ser androidx.annotation.OptIn (el de Kotlin "no tiene efecto" aquí).
+    @androidx.annotation.OptIn(UnstableApi::class)
     private suspend fun mux(context: Context, video: File, audio: File, out: File) =
         withContext(Dispatchers.Main) {
             if (out.exists()) out.delete()

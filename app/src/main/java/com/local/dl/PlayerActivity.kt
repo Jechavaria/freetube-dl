@@ -5,8 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import com.local.dl.ui.theme.FreeTubeTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -21,7 +21,7 @@ class PlayerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val uri: Uri? = intent?.data
         setContent {
-            MaterialTheme {
+            FreeTubeTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize(), color = Color.Black) {
                     if (uri != null) VideoPlayer(uri)
                 }

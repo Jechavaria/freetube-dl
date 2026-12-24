@@ -1,0 +1,21 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Gota de miel (espresso) = identidad "miel" + metáfora de descarga. -->
+    <path
+        android:fillColor="#3E2E00"
+        android:pathData="M54,24 C44,42 34,54 34,66 C34,77 43,86 54,86 C65,86 74,77 74,66 C74,54 64,42 54,24 Z"/>
+    <!-- Flecha de descarga en crema dentro de la gota. -->
+    <path
+        android:strokeColor="#FFF3D6"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,44 L54,67"/>
+    <path
+        android:strokeColor="#FFF3D6"
+        android:strokeWidth="7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M41,55 L54,68 L67,55"/>
+</vector>

@@ -79,10 +79,14 @@ fun CarouselPicker(info: MediaInfo, modifier: Modifier = Modifier, onDownload: (
 fun enqueueCarousel(context: Context, info: MediaInfo, items: List<CarouselItem>) {
     val base = (info.title ?: "post").replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().take(60)
     items.forEach { item ->
-        if (item.isImage && item.imageUrl != null) {
-            DownloadService.enqueueImage(context, item.imageUrl, "${base}_${item.index}.jpg")
-        } else {
-            DownloadService.enqueuePlaylistVideo(context, info.webpageUrl, item.index, item.height)
+        when {
+            item.isImage && item.imageUrl != null ->
+                DownloadService.enqueueImage(context, item.imageUrl, "${base}_${item.index}.jpg")
+            // Vídeo con enlace directo (Threads/OG): no pasa por yt-dlp.
+            !item.isImage && item.videoUrl != null ->
+                DownloadService.enqueueVideoDirect(context, item.videoUrl, "${base}_${item.index}.mp4", info.webpageUrl)
+            else ->
+                DownloadService.enqueuePlaylistVideo(context, info.webpageUrl, item.index, item.height)
         }
     }
 }

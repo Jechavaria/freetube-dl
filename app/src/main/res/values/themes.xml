@@ -1,6 +1,7 @@
 <resources>
     <style name="Theme.FreeTubeDL" parent="android:Theme.DeviceDefault.Light.NoActionBar">
-        <item name="android:windowBackground">@android:color/white</item>
+        <!-- Papel miel en vez de blanco: sin destello al abrir, con marca. -->
+        <item name="android:windowBackground">#FFFFF8EF</item>
     </style>
 
     <!-- Hoja flotante de compartir: la app de atrás (Instagram/TikTok…) sigue visible. -->

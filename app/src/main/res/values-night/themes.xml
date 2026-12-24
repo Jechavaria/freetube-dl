@@ -1,0 +1,6 @@
+<resources>
+    <!-- Variante oscura: fondo cálido casi-negro, sin destello claro al abrir. -->
+    <style name="Theme.FreeTubeDL" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">#FF18140C</item>
+    </style>
+</resources>

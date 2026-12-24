@@ -12,12 +12,16 @@ import java.io.File
  */
 object Extractor {
 
-    fun getInfo(context: Context, url: String): MediaInfo = try {
-        if (NewPipeEngine.supports(url)) NewPipeEngine.getInfo(url)
-        else YtdlpEngine.getInfoNeutral(context, url)
-    } catch (e: Exception) {
-        // NewPipe no pudo (sitio raro, cambio de YouTube…) -> yt-dlp universal.
-        YtdlpEngine.getInfoNeutral(context, url)
+    fun getInfo(context: Context, url: String): MediaInfo {
+        // Threads: yt-dlp no lo soporta -> extractor propio (OG vía crawler-UA).
+        if (ThreadsEngine.supports(url)) return ThreadsEngine.getInfo(context, url)
+        return try {
+            if (NewPipeEngine.supports(url)) NewPipeEngine.getInfo(url)
+            else YtdlpEngine.getInfoNeutral(context, url)
+        } catch (e: Exception) {
+            // NewPipe no pudo (sitio raro, cambio de YouTube…) -> yt-dlp universal.
+            YtdlpEngine.getInfoNeutral(context, url)
+        }
     }
 
     /** Descarga y devuelve el fichero producido (aún sin publicar). */

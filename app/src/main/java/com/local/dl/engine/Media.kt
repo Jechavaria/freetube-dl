@@ -31,6 +31,7 @@ data class CarouselItem(
     val isImage: Boolean,
     val imageUrl: String? = null, // enlace directo si es imagen
     val height: Int = 0,          // mejor altura si es vídeo
+    val videoUrl: String? = null, // enlace directo si es vídeo (Threads/OG); null => bajar por índice con yt-dlp
 )
 
 data class MediaInfo(

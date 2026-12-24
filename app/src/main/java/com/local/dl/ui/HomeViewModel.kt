@@ -32,9 +32,27 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private var searchJob: Job? = null
 
+    // Anti-doble-toque: evita que un toque accidental repetido encole 2 veces lo
+    // mismo en un instante. Si el usuario insiste pasado el margen, sí se permite.
+    private var lastEnqueueKey: String? = null
+    private var lastEnqueueAt = 0L
+    private fun isAccidentalRepeat(key: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (key == lastEnqueueKey && now - lastEnqueueAt < 1500L) return true
+        lastEnqueueKey = key; lastEnqueueAt = now
+        return false
+    }
+
     /** Enlaces detectados en el campo (separados por espacios o saltos de línea). */
     fun links(): List<String> =
         url.split(Regex("\\s+")).map { it.trim() }.filter { it.startsWith("http") }
+
+    /** Vacía el enlace y los resultados: la pantalla vuelve a mostrar el historial. */
+    fun clear() {
+        searchJob?.cancel()
+        url = ""; info = null; status = ""; progress = 0f
+        loading = false; advVideo = false; advAudio = false
+    }
 
     fun search() {
         val u = links().firstOrNull() ?: url.trim()
@@ -54,6 +72,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** Encola la descarga del formato elegido (va al servicio en primer plano). */
     fun download(fmt: MediaFormat) {
         val current = info ?: return
+        if (isAccidentalRepeat("${current.webpageUrl}|${fmt.isAudioOnly}|${fmt.height}|${fmt.abr}")) return
         DownloadService.enqueue(
             getApplication(), current.webpageUrl, fmt.isAudioOnly, fmt.height, fmt.abr
         )
@@ -65,6 +84,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun downloadAll(audio: Boolean) {
         val ls = links()
         if (ls.isEmpty()) return
+        if (isAccidentalRepeat("all|$audio|${ls.size}|${ls.firstOrNull()}")) return
         ls.forEach {
             DownloadService.enqueue(getApplication(), it, audio, if (audio) 0 else 1080, 0)
         }

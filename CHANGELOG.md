@@ -3,6 +3,102 @@
 Formato: `versionName (versionCode)` — fecha. Esquema **semver pre-1.0** (`0.MINOR.PATCH`):
 PATCH = arreglo/retoque menor · MINOR = cambio sustancial o función nueva · MAJOR → 1.0.0 cuando sea estable.
 
+## 0.17.0 (27) — 2026-12-24  ·  autoactualización dentro de la app
+- **La app se actualiza sola** (como SnapTube): comprueba en GitHub Releases si hay
+  versión nueva —automáticamente una vez al día al abrir, y con el botón "Buscar
+  actualizaciones" del menú ⋮—, muestra las novedades y, si aceptas, **descarga el APK
+  y lanza el instalador**. Ya no hay que pasar el APK a mano.
+  - La primera vez, el móvil pedirá permiso para "instalar apps de fuentes
+    desconocidas" para FreeTube DL (permiso por app, una sola vez).
+  - Nota: para instalar encima sin desinstalar, las versiones deben estar firmadas con
+    la misma clave (hoy la de depuración); al pasar a la firma propia habrá una
+    reinstalación puntual.
+
+## 0.16.3 (26) — 2026-12-24  ·  arreglo: notificación "descargando" atascada
+- **Notificación que se quedaba "descargando" horas** aunque el archivo ya estaba
+  guardado (había que forzar la detención en Ajustes). Causa: con descargas
+  simultáneas, una tarea que terminaba podía volver a publicar la notificación-resumen
+  justo después de que otra ya hubiera parado el servicio, dejándola huérfana.
+  - Inicio/fin de tareas ahora **serializado**, con marca de "parando" que impide
+    re-publicar el resumen una vez que se para.
+  - Al terminar se quita la notificación por las dos vías (primer plano y normal) y
+    como red de seguridad también al destruir el servicio.
+  - **Tope de 45 min por tarea**: si algo se cuelga (red o fusión de pistas), la
+    descarga se cancela y se limpia, en vez de quedarse colgada indefinidamente.
+
+## 0.16.2 (25) — 2026-12-23  ·  portadas reales
+- **Portada de la fuente en todo el historial**: al descargar se guarda la miniatura
+  original (la de YouTube/IG/etc.) y el historial la muestra **sea audio o vídeo**. Así
+  la música también tiene su carátula, no solo la nota. (Las descargas anteriores no la
+  tienen guardada: vídeos usan su fotograma y audios sin carátula muestran la nota.)
+- Al borrar una descarga se borra también su portada guardada.
+
+## 0.16.1 (24) — 2026-12-23  ·  arreglo de miniaturas
+- **Vídeos sin portada**: algunos vídeos aparecían en **negro** (cogía el fotograma 0,
+  que suele ser negro) o en **blanco** (los .webm, que Coil no sabe leer). Ahora el
+  fotograma se toma a ~1 s y, si aun así no hay portada, se muestra un fondo miel con
+  icono de película + play en vez de un hueco vacío. Ningún elemento queda en blanco.
+- Icono de reserva por tipo (película / nota musical / imagen) detrás de la miniatura.
+
+## 0.16.0 (23) — 2026-12-23  ·  auditoría + personalidad (candidata a 1.0)
+- **Logo de marca nuevo**: icono adaptable "gota de miel + flecha" (adiós al azul
+  genérico), con versión monocroma para iconos temáticos de Android 13+.
+- **Más personalidad**: wordmark "FreeTube **DL**" con acento miel y el logo en la barra;
+  arranque sin destello blanco (fondo papel miel en claro, cálido en oscuro).
+- **Animaciones**: colapsar/expandir el historial con fundido, entrada animada de las
+  filas, punto "en vivo" que late en las descargas activas, icono de tema con fundido
+  y cambio de pestaña animado.
+- **Auditoría (Android Lint): 0 errores.** Se corrigió un posible cierre al abrir en
+  Android 7 (canal de notificación sin comprobar versión) subiendo minSdk a 29.
+- **Audio robusto**: preferir pista original ahora tiene respaldo (nunca se queda sin
+  audio aunque el etiquetado falle).
+- **Fotos en el historial**: las imágenes descargadas aparecen, con píldora "Fotos".
+- **Anti-doble-toque**: un toque accidental repetido no encola dos veces lo mismo.
+- **Más robustez**: temporales únicos (dos descargas con el mismo título no se pisan);
+  si Android no puede guardar en galería, avisa y no deja basura.
+- **Limpieza**: fuera código y dependencias sin usar (navigation, workmanager, caché
+  muerta de yt-dlp); nombres y recursos sin usar.
+
+## 0.15.4 (22) — 2026-12-23  ·  arreglo
+- **Filtros Vídeos/Música**: si el filtro no tenía elementos (pero sí había del otro
+  tipo), la lista salía vacía sin aviso y parecía roto. Ahora muestra "No hay vídeos/
+  música todavía".
+
+## 0.15.3 (21) — 2026-12-23  ·  cambio sustancial (UX)
+- **Pantalla unificada**: el historial de descargas vive ahora en la misma pantalla de
+  descargar. Mientras no busques nada, ves **todo el histórico** ordenado por lo más
+  reciente primero, con **píldoras Todos / Vídeos / Música** para filtrar.
+- **Descargas en curso visibles**: antes el progreso solo estaba en la notificación;
+  ahora las descargas activas se muestran en la lista con su barra y porcentaje, y al
+  terminar aparece el archivo nuevo automáticamente.
+- **Buscar colapsa el historial**: al pegar un enlace y buscar, el histórico se contrae
+  para elegir formato; la **X** del buscador borra el enlace y vuelve a desplegarlo.
+- **Música con nota musical**: las filas de audio llevan una tarjeta con nota musical
+  (antes se veían vacías, solo los vídeos tenían portada).
+- La pestaña aparte "Descargas" desaparece (queda Descargas + Estados).
+
+## 0.15.2 (20) — 2026-12-23  ·  retoque
+- **Selector de tema en la barra superior**: icono que cicla Sistema → Claro → Oscuro
+  y recuerda tu elección entre sesiones (antes solo seguía al sistema).
+
+## 0.15.1 (19) — 2026-12-23  ·  identidad visual + arreglo
+- **Color de marca "amarillo miel"** (Material 3): la app deja de copiar el color del
+  fondo de pantalla y tiene identidad propia. Modo claro de papel cálido (sin blanco
+  quemante) y modo oscuro cálido con la miel como acento.
+- **Audio en el idioma correcto**: YouTube ahora mete doblajes automáticos a otros
+  idiomas; antes una descarga podía salir con el audio doblado. Ahora se usa siempre la
+  **pista original** del vídeo (vídeo con merge y descargas de solo audio/MP3).
+
+## 0.15.0 (18) — 2026-12-22  ·  función nueva
+- **Soporte de Threads** (Meta): yt-dlp no lo soporta, así que se añadió un extractor
+  propio. Pega un enlace de `threads.com`/`threads.net` (incluidos los `/share/…`) y
+  descarga el vídeo o la foto del post.
+- Límite: baja el medio **principal** del post (1 vídeo o 1 foto). En posts con varias
+  fotos se descarga la primera; los carruseles completos de Threads siguen cerrados por
+  Meta (requieren sesión). Instagram/TikTok/YouTube no se ven afectados.
+- Interno: descarga directa de vídeo por enlace (OkHttp → galería), reutilizada por el
+  extractor de Threads.
+
 ## 0.14.0 (17) — 2026-12-17  ·  función nueva
 - **Carruseles de Instagram**: ahora se detectan los posts con varias fotos/vídeos
   y puedes **elegir cuáles descargar** (rejilla con casillas), tanto en la app como

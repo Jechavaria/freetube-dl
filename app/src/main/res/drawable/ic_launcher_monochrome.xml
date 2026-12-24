@@ -1,0 +1,8 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Silueta de la gota para el icono monocromo (Android 13+ themed icons). -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,24 C44,42 34,54 34,66 C34,77 43,86 54,86 C65,86 74,77 74,66 C74,54 64,42 54,24 Z"/>
+</vector>

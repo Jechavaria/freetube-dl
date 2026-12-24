@@ -10,7 +10,11 @@ android {
 
     defaultConfig {
         applicationId = "com.local.dl"
-        minSdk = 24
+        // minSdk 29 (Android 10): la app usa APIs de scoped storage (MediaStore
+        // RELATIVE_PATH/VOLUME_EXTERNAL_PRIMARY) y NotificationChannel. Por debajo
+        // había ramas muertas y hasta un posible cierre al abrir (canal de
+        // notificación requiere API 26). 29 cubre la inmensa mayoría de móviles.
+        minSdk = 29
         targetSdk = 36
 
         // --- Versionado (semver pre-1.0) -------------------------------------
@@ -19,8 +23,8 @@ android {
         //   MINOR (+0.1.0): cambio sustancial o función nueva (p.ej. motor NewPipe).
         //   MAJOR -> 1.0.0: cuando sea estable y completa.
         // versionCode: entero monótono, SIEMPRE +1 en cada build que se publique.
-        versionCode = 17
-        versionName = "0.14.0"
+        versionCode = 27
+        versionName = "0.17.0"
 
         // El teléfono es arm64; dejamos solo esos .so (python/ffmpeg/aria2c pesan mucho
         // por ABI). Baja el APK de ~250MB a ~90MB.
@@ -46,6 +50,17 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true // para mostrar BuildConfig.VERSION_NAME en la UI
+    }
+    lint {
+        // Avisos de "hay una versión más nueva": las versiones están ancladas a
+        // propósito (build reproducible y probado en esta toolchain de Termux);
+        // actualizar es una decisión deliberada, no algo que perseguir cada vez.
+        disable += setOf("GradleDependency", "AndroidGradlePluginVersion")
+        // La app es solo arm64 por tamaño (python/ffmpeg/aria2); ChromeOS x86 no aplica.
+        disable += "ChromeOsAbiSupport"
+        // El sufijo -v26 en mipmap-anydpi es el estándar para iconos adaptables
+        // (quitarlo rompe la resolución del recurso), aunque minSdk sea 29.
+        disable += "ObsoleteSdkInt"
     }
     packaging {
         resources {
@@ -89,7 +104,5 @@ dependencies {
     // Opción C: extracción nativa (rápida, todas las resoluciones), tipo NewPipe.
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // downloader de NewPipe + bajada directa
-    implementation("androidx.navigation:navigation-compose:2.8.4")
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 }
